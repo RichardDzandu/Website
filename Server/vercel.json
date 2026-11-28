@@ -14,7 +14,7 @@
     "routes": [
         {
             "src": "/(.*)",
-            "dest": "https://richarddzandu.github.io/Website/"
+            "dest": "server.js"
         }
     ]
 }
