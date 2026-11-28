@@ -6,6 +6,11 @@ const siteSettingsSchema = new mongoose.Schema({
   ink: { type: String, default: '#171715' },
   lookbookManaged: { type: Boolean, default: false },
   catalogManaged: { type: Boolean, default: false },
+  categories: [{
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, trim: true },
+    description: { type: String, default: '', trim: true },
+  }],
   looks: [{
     title: { type: String, required: true },
     description: { type: String, default: '' },

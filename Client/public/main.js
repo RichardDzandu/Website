@@ -2,13 +2,29 @@
 const sandalLookImage = './assets/photo_2026-09-27_16-26-10.jpg'
 const sandal = './assets/photo_2026-09-27_16-25-40.jpg'
 const bag = './assets/photo_2026-09-27_17-06-57.jpg'
-const categoryMeta = [
+const defaultCategoryMeta = [
   { slug: 'womens-wear', label: "Women's Wear", blurb: 'Modern silhouettes, statement layers, and effortless comfort for everyday confidence.', hero: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?q=80&w=2070' },
   { slug: 'mens-wear', label: "Men's Wear", blurb: 'Refined essentials, tailored layers, and elevated basics built for everyday wear.', hero: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=2070' },
   { slug: 'cosmetics', label: 'Cosmetics', blurb: 'Glow-first essentials with premium formulation and skin-loving texture.', hero: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?q=80&w=2070' },
   { slug: 'food', label: 'Food', blurb: 'Crafted bites, fresh ingredients, and comforting meals made to feel indulgent.', hero: 'https://images.unsplash.com/photo-1544025162-d76694265947?q=80&w=2070' },
   { slug: 'gadgets', label: 'Gadgets', blurb: 'Smart tools and everyday tech that keep life moving beautifully.', hero: 'https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=2070' },
 ]
+let categoryMeta = [...defaultCategoryMeta]
+
+function setCategoryMeta(customCategories = []) {
+  const builtInSlugs = new Set(defaultCategoryMeta.map(category => category.slug))
+  const custom = Array.isArray(customCategories)
+    ? customCategories.filter(category => category && typeof category.name === 'string' && typeof category.slug === 'string' && !builtInSlugs.has(category.slug))
+      .map(category => ({
+        slug: category.slug,
+        label: category.name,
+        blurb: category.description || `Explore ${category.name}.`,
+        hero: defaultCategoryMeta[0].hero,
+        isCustom: true,
+      }))
+    : []
+  categoryMeta = [...defaultCategoryMeta, ...custom]
+}
 
 let products = [
   { id: 1, image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?q=80&w=1887', name: 'Silk Wrap Dress', price: 220, category: "Women's Wear", slug: 'womens-wear', tag: 'Bestseller', description: 'Flowing silk wrap dress with adjustable tie. Perfect for day to night transitions. Ethically sourced from Ghanaian artisans.' },
@@ -58,7 +74,6 @@ const savedCart = localStorage.getItem(cartStorageKey) || localStorage.getItem('
 const state = {
   cart: JSON.parse(savedCart),
   theme: localStorage.getItem('theme') || 'light',
-  lookIndex: 0,
   product: null,
   service: null,
   modal: null,
@@ -174,37 +189,8 @@ function renderNav(currentRoute = getCurrentRoute()) {
 
 // Render the guest storefront and its curated landing-page sections.
 function renderHomePage() {
-  const categoryIcons = ['✦', '◇', '◌', '✧', '⌘']
   const page = cloneTemplate('home-page-template').firstElementChild
-  const categoryStrip = page.querySelector('.home-category-strip')
-  categoryMeta.forEach((category, index) => {
-    const card = cloneTemplate('home-category-template').firstElementChild
-    card.href = `#/${category.slug}`
-    card.querySelector('.home-category-icon').textContent = categoryIcons[index]
-    card.querySelector('strong').textContent = category.label
-    categoryStrip.append(card)
-  })
-  const viewAll = cloneTemplate('home-category-template').firstElementChild
-  viewAll.classList.add('home-category-all')
-  viewAll.href = '#collections'
-  viewAll.querySelector('.home-category-icon').textContent = '＋'
-  viewAll.querySelector('strong').textContent = 'View all'
-  categoryStrip.append(viewAll)
   page.querySelector('#product-track').append(productCards(products.slice(0, 5)))
-  const promoCards = [
-    { slug: 'womens-wear', eyebrow: 'The style edit', title: 'Find your signature look', link: 'Explore fashion' },
-    { slug: 'cosmetics', eyebrow: 'A little self-care', title: 'Make room for your glow', link: 'Explore beauty' },
-    { slug: 'gadgets', eyebrow: 'Everyday upgrades', title: 'Good things, thoughtfully picked', link: 'Explore gadgets' },
-  ]
-  promoCards.forEach(card => {
-    const promo = cloneTemplate('promo-card-template').firstElementChild
-    promo.href = `#/${card.slug}`
-    promo.style.setProperty('--promo-image', `url("${categoryMeta.find(item => item.slug === card.slug).hero}")`)
-    promo.querySelector('span').textContent = card.eyebrow
-    promo.querySelector('h3').textContent = card.title
-    promo.querySelector('strong').textContent = `${card.link} →`
-    page.querySelector('.home-promos').append(promo)
-  })
   const serviceGrid = page.querySelector('.service-grid')
   services.forEach(service => {
     const card = cloneTemplate('service-card-template').firstElementChild
@@ -218,17 +204,6 @@ function renderHomePage() {
     card.querySelector('[data-service]').dataset.service = service.id
     serviceGrid.append(card)
   })
-  if (looks.length) {
-    const lookbook = cloneTemplate('lookbook-template').firstElementChild
-    page.querySelector('[data-lookbook-slot]').append(lookbook)
-    state.lookIndex = 0
-    const look = looks[0]
-    lookbook.querySelector('#lookbook-image').src = look.image
-    lookbook.querySelector('#lookbook-image').alt = look.title
-    lookbook.querySelector('#lookbook-title').textContent = look.title
-    lookbook.querySelector('#lookbook-description').textContent = look.description
-    lookbook.querySelector('.lookbook-copy .eyebrow').textContent = `01 / ${String(looks.length).padStart(2, '0')}`
-  }
   return pageWithHeader(page, 'home', true)
 }
 
@@ -239,13 +214,26 @@ function renderCustomerShopPage(customer) {
   const firstName = String(customer.name || '').trim().split(/\s+/)[0] || 'there'
   page.querySelector('[data-customer-name]').textContent = firstName
   const categories = page.querySelector('[data-customer-categories]')
-  categoryMeta.forEach(category => {
+  const categoryGroups = categoryMeta
+    .map(category => ({ ...category, products: products.filter(product => product.slug === category.slug) }))
+    .filter(category => category.products.length)
+  categoryGroups.forEach(category => {
     const link = cloneTemplate('category-link-template').firstElementChild
-    link.href = `#/${category.slug}`
+    link.href = `#customer-category-${category.slug}`
     link.textContent = category.label
     categories.append(link)
   })
-  page.querySelector('[data-customer-products]').append(productCards())
+  const sections = page.querySelector('[data-customer-products]')
+  categoryGroups.forEach(category => {
+    const section = cloneTemplate('customer-category-section-template').firstElementChild
+    section.id = `customer-category-${category.slug}`
+    section.querySelector('[data-category-label]').textContent = category.isCustom ? 'Collection' : 'Curated collection'
+    section.querySelector('[data-category-name]').textContent = category.label
+    section.querySelector('[data-category-shop]').href = `#/${category.slug}`
+    section.querySelector('[data-category-products]').append(productCards(category.products))
+    sections.append(section)
+  })
+  if (!categoryGroups.length) sections.textContent = 'New products are coming soon.'
   return pageWithHeader(page, 'shop')
 }
 
@@ -397,6 +385,17 @@ function renderAdminDashboard(data) {
       select.append(option)
     })
   })
+  const categoryList = page.querySelector('[data-admin-categories]')
+  categoryMeta.forEach(category => {
+    const row = document.createElement('div')
+    row.className = 'admin-category-item'
+    const name = document.createElement('strong')
+    name.textContent = category.label
+    const detail = document.createElement('small')
+    detail.textContent = category.isCustom ? `Custom · /${category.slug}` : 'Built-in category'
+    row.append(name, detail)
+    categoryList.append(row)
+  })
   page.querySelector('[data-product-count]').textContent = `${state.adminProducts.length} products`
   const productList = page.querySelector('.admin-product-list')
   state.adminProducts.forEach(product => {
@@ -405,7 +404,7 @@ function renderAdminDashboard(data) {
     form.querySelector('img').src = product.image || ''
     form.querySelector('img').alt = product.name
     form.elements.name.value = product.name
-    form.elements.price.value = Number(product.price)
+    form.elements.price.value = Number(product.price?.$numberDecimal ?? product.price)
     form.elements.quantity.value = product.quantity
     form.elements.description.value = product.description || ''
     const select = form.elements.category
@@ -510,7 +509,7 @@ function renderApp() {
         const instructions = app.querySelector('[data-setup-instructions]')
         form.hidden = !available
         instructions.textContent = available
-          ? 'Create the first admin account. Setup closes after this account is created.'
+          ? 'Enter the setup secret provided by the site owner to create the first admin account. Setup closes after this account is created.'
           : 'Initial admin setup is disabled or has already been completed.'
       })
       .catch(error => {
@@ -658,13 +657,13 @@ async function loadPublicContent() {
       document.documentElement.style.setProperty('--accent', settingsResult.settings.accent)
       document.documentElement.style.setProperty('--paper', settingsResult.settings.paper)
       document.documentElement.style.setProperty('--ink', settingsResult.settings.ink)
+      setCategoryMeta(settingsResult.settings.categories)
       if (settingsResult.settings.lookbookManaged) {
         looks = settingsResult.settings.looks || []
-        state.lookIndex = 0
       }
     }
     if (productsResult.success && settingsResult.settings?.catalogManaged) {
-      products = productsResult.products.map(product => ({ ...product, id: product._id, price: Number(product.price), category: product.category || "Women's Wear", slug: product.slug || 'womens-wear' }))
+      products = productsResult.products.map(product => ({ ...product, id: product._id, price: Number(product.price?.$numberDecimal ?? product.price), category: product.category || "Women's Wear", slug: product.slug || 'womens-wear' }))
     }
     if (settingsResult.success && (getCurrentRoute() === 'home' || getCurrentRoute() === 'shop' || categoryMeta.some(category => category.slug === getCurrentRoute()))) renderApp()
   } catch (error) {
@@ -683,14 +682,12 @@ async function loadAdminData() {
   state.adminData = dashboard
   state.adminProducts = productsResult.products
   state.adminSettings = settingsResult.settings
+  setCategoryMeta(state.adminSettings.categories)
 }
 
 async function refreshAdmin() { await loadAdminData(); renderApp() }
 
-// Advance or reverse the lookbook carousel without leaving the available slides.
-function changeLook(direction) { if (!looks.length) return; state.lookIndex = (state.lookIndex + direction + looks.length) % looks.length; const look = looks[state.lookIndex]; document.querySelector('#lookbook-image').src = look.image; document.querySelector('#lookbook-image').alt = look.title; document.querySelector('#lookbook-title').textContent = look.title; document.querySelector('#lookbook-description').textContent = look.description; document.querySelector('.lookbook-copy .eyebrow').textContent = `${String(state.lookIndex + 1).padStart(2, '0')} / ${String(looks.length).padStart(2, '0')}` }
-
-// Handle navigation, cart, theme, lookbook, modal, and administrator actions.
+// Handle navigation, cart, theme, modal, and administrator actions.
 document.addEventListener('click', event => {
   const navLink = event.target.closest('a[href^="#/"]')
   if (navLink) {
@@ -734,8 +731,6 @@ document.addEventListener('click', event => {
   if (action === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', state.theme); renderApp() }
   if (action === 'cart') { window.location.hash = '#/cart'; renderApp() }
   if (action === 'close-modal') closeModal()
-  if (action === 'look-prev') changeLook(-1)
-  if (action === 'look-next') changeLook(1)
   if (action === 'consultation') showConsultation()
   if (action === 'admin-logout') { postAdmin('logout').then(result => { if (!result.success) throw new Error(result.message) }).catch(error => notify(getErrorMessage(error, 'Could not log out. Please try again.'))).finally(() => { state.adminData = null; state.adminProducts = []; state.adminSettings = null; renderApp() }) }
   if (event.target.closest('[data-product-delete]')) {
@@ -829,6 +824,7 @@ document.addEventListener('submit', async event => {
     }
     if (form.dataset.form === 'admin-setup') {
       const result = await postAdmin('setup', {
+        setupSecret: data.setupSecret,
         number: data.number,
         email: data.email,
         password: data.password,
@@ -838,9 +834,18 @@ document.addEventListener('submit', async event => {
       navigateTo('/admin/dashboard')
       return
     }
+    if (form.dataset.form === 'admin-category') {
+      const result = await postAdmin('categories', { name: data.name, description: data.description })
+      if (!result.success) throw new Error(result.message)
+      form.reset()
+      await refreshAdmin()
+      notify('Category added.')
+      return
+    }
     if (form.dataset.form === 'admin-product') {
       const image = await fileToDataUrl(form.elements.photo.files[0])
       const category = categoryMeta.find(item => item.slug === data.category)
+      if (!category) throw new Error('Choose a valid product category.')
       const result = await fetch('/api/product/create-product', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.name, price: Number(data.price), quantity: Number(data.quantity), image, description: data.description, category: category.label, slug: category.slug }) }).then(response => response.json())
       if (!result.success) throw new Error(result.message)
       form.reset(); await refreshAdmin(); await loadPublicContent(); notify('Product added.')
@@ -848,6 +853,7 @@ document.addEventListener('submit', async event => {
     }
     if (form.dataset.form === 'admin-product-update') {
       const category = categoryMeta.find(item => item.slug === data.category)
+      if (!category) throw new Error('Choose a valid product category.')
       const productImage = form.elements.photo.files[0] ? await fileToDataUrl(form.elements.photo.files[0]) : undefined
       const result = await fetch('/api/product/update-product', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: form.dataset.productId, name: data.name, price: Number(data.price), quantity: Number(data.quantity), description: data.description, category: category.label, slug: category.slug, productImage }) }).then(response => response.json())
       if (!result.success) throw new Error(result.message)

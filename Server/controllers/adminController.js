@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import userModel from '../models/userModel.js'
 import adminSetupModel from '../models/adminSetupModel.js'
 import orderModel from '../models/orderModel.js'
@@ -24,6 +24,7 @@ const allowedNumbers = new Set(
     .filter(Boolean),
 )
 const allowedAdminEmail = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase()
+const adminSetupSecret = process.env.ADMIN_SETUP_SECRET || ''
 
 const setAdminCookie = (res, token) => res.cookie('adminToken', token, {
   httpOnly: true,
@@ -34,10 +35,29 @@ const setAdminCookie = (res, token) => res.cookie('adminToken', token, {
 
 const setupDocumentId = 'initial-admin'
 const setupClaimDurationMs = 5 * 60 * 1000
-const adminSetupConfigurationMessage = 'Admin setup requires ADMIN_EMAIL, ADMIN_PHONE_NUMBERS, and JWT_SECRET in the backend environment.'
+const adminSetupConfigurationMessage = 'Admin setup requires ADMIN_EMAIL, ADMIN_PHONE_NUMBERS, JWT_SECRET, and an ADMIN_SETUP_SECRET of at least 32 characters in the backend environment.'
+const builtInCategorySlugs = new Set(['womens-wear', 'mens-wear', 'cosmetics', 'food', 'gadgets'])
+
+const hasAdminSetupConfiguration = () => Boolean(
+  process.env.JWT_SECRET && allowedAdminEmail && allowedNumbers.size && Buffer.byteLength(adminSetupSecret) >= 32,
+)
+
+const isValidAdminSetupSecret = value => {
+  if (typeof value !== 'string' || value.length !== adminSetupSecret.length) return false
+  const provided = Buffer.from(value)
+  const expected = Buffer.from(adminSetupSecret)
+  return provided.length === expected.length && timingSafeEqual(provided, expected)
+}
+
+const categorySlugFromName = name => name
+  .toLowerCase()
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '')
 
 export const getAdminSetupStatus = async (req, res) => {
-  if (!process.env.JWT_SECRET || !allowedAdminEmail || !allowedNumbers.size) {
+  if (!hasAdminSetupConfiguration()) {
     return res.status(503).json({ success: false, message: adminSetupConfigurationMessage })
   }
 
@@ -54,11 +74,14 @@ export const getAdminSetupStatus = async (req, res) => {
 }
 
 export const createInitialAdmin = async (req, res) => {
-  if (!process.env.JWT_SECRET || !allowedAdminEmail || !allowedNumbers.size) {
+  if (!hasAdminSetupConfiguration()) {
     return res.status(503).json({ success: false, message: adminSetupConfigurationMessage })
   }
 
   const body = req.body || {}
+  if (!isValidAdminSetupSecret(body.setupSecret)) {
+    return res.status(403).json({ success: false, message: 'Invalid admin setup secret' })
+  }
   const email = String(body.email || '').trim().toLowerCase()
   const phone = normalizeLocalNumber(body.number)
   const password = body.password
@@ -205,6 +228,35 @@ export const updateSiteSettings = async (req, res) => {
   }
   const settings = await siteSettingsModel.findOneAndUpdate({}, colors, { new: true, upsert: true, setDefaultsOnInsert: true })
   return res.json({ success: true, settings })
+}
+
+export const createCategory = async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : ''
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : ''
+  const slug = categorySlugFromName(name)
+
+  if (!name || name.length > 60 || description.length > 180 || !slug) {
+    return res.status(400).json({ success: false, message: 'Enter a category name (up to 60 characters) and a description no longer than 180 characters' })
+  }
+  if (builtInCategorySlugs.has(slug)) {
+    return res.status(409).json({ success: false, message: 'That category already exists' })
+  }
+
+  try {
+    let settings = await siteSettingsModel.findOne()
+    if (!settings) settings = await siteSettingsModel.create({})
+    if (settings.categories.some(category => category.slug === slug)) {
+      return res.status(409).json({ success: false, message: 'That category already exists' })
+    }
+
+    const category = { name, slug, description }
+    settings.categories.push(category)
+    await settings.save()
+    return res.status(201).json({ success: true, category })
+  } catch (error) {
+    console.error('Could not create shop category:', error)
+    return res.status(500).json({ success: false, message: 'Could not create the category' })
+  }
 }
 
 export const addLook = async (req, res) => {

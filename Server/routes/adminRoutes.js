@@ -1,5 +1,5 @@
 import express from 'express'
-import { addLook, adminLogin, adminLogout, createInitialAdmin, deleteAllLooks, deleteAllProducts, deleteLook, getAdminDashboard, getAdminSetupStatus, getProductsForAdmin, getPublicSiteSettings, getSiteSettings, getTrackedOrder, initializeStorefront, updateSiteSettings, updateTrackedOrder } from '../controllers/adminController.js'
+import { addLook, adminLogin, adminLogout, createCategory, createInitialAdmin, deleteAllLooks, deleteAllProducts, deleteLook, getAdminDashboard, getAdminSetupStatus, getProductsForAdmin, getPublicSiteSettings, getSiteSettings, getTrackedOrder, initializeStorefront, updateSiteSettings, updateTrackedOrder } from '../controllers/adminController.js'
 import adminAuth from '../middleware/adminAuth.js'
 import { adminLimiter } from '../config/rateLimiters.js'
 
@@ -17,6 +17,7 @@ adminRouter.post('/storefront/initialize', adminAuth, initializeStorefront)
 adminRouter.get('/products', adminAuth, getProductsForAdmin)
 adminRouter.get('/site-settings', adminAuth, getSiteSettings)
 adminRouter.put('/site-settings', adminAuth, updateSiteSettings)
+adminRouter.post('/categories', adminAuth, createCategory)
 adminRouter.post('/looks', adminAuth, addLook)
 adminRouter.delete('/looks', adminAuth, deleteLook)
 adminRouter.delete('/looks/clear', adminAuth, deleteAllLooks)
