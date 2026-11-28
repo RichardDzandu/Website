@@ -3,8 +3,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
 	server: {
 		proxy: {
-			'/api': process.env.VITE_API_PROXY_TARGET || 'http://localhost:5004',
-			'/uploads': process.env.VITE_API_PROXY_TARGET || 'http://localhost:5004',
+			'/api': process.env.VITE_API_PROXY_TARGET || 'http://localhost:5004' ||http://berryscloset.com/,
+			'/uploads': process.env.VITE_API_PROXY_TARGET || 'http://localhost:5004' ||http://berryscloset.com/,
 		},
 	},
 })
